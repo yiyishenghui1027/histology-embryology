@@ -16,7 +16,7 @@ h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.4}h1{font-size:clamp(25px,3vw,34px);l
  .option:focus:not(:focus-visible),html[data-input-mode="pointer"] .option:focus{outline:none}
  .option:focus-visible{outline:2px dashed var(--blue);outline-offset:3px}
  @media (hover:none),(pointer:coarse){button,summary{-webkit-tap-highlight-color:transparent}}
-</style></head><body>
+.sharedopts{list-style:none;margin:12px 0;padding:0;display:grid;gap:4px}.sharedopts li{display:flex;gap:.65em;align-items:baseline}.sharedopts li b{color:var(--blue)}.groupdesc{margin:14px 0 3px}.groupstate{padding:9px 11px;border-left:3px solid var(--bar);background:var(--soft);font-size:14px;margin:14px 0}.bsub{padding:15px 0;border-top:1px solid var(--line)}.bsub h3{font-size:17px;margin:7px 0 10px}.bchoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.bchoices .option{display:flex;justify-content:center;min-width:0;min-height:44px;padding:5px;border-radius:8px}.bchoices .option:disabled{opacity:1}.bchoices .option.good{color:var(--good)}.bchoices .option.wrong{color:var(--bad)}</style></head><body>
 <header><div class="wrap"><button class="brand" data-a="home"><span class="logo"><svg class="icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M29 16c0 7-6 13-13 13S3 24 3 17C3 9 9 3 16 3s13 6 13 13Z"/><circle cx="14" cy="17" r="5.6"/><circle cx="22" cy="10" r="1.6"/><path d="M20 23q3-1 4-5M8 11l2-2" stroke-linecap="round"/></svg></span>组织学与胚胎学</button><nav class="nav" id="nav"></nav><button id="theme" class="push" data-a="theme"></button></div></header><div id="warn"></div>
 <script type="application/json" id="detailed-explanations">{}</script>
 <main id="view" tabindex="-1"></main><dialog id="modal"></dialog>
@@ -58,6 +58,25 @@ function samplePaper(list,n){
  for(const g of blocks){for(let i=n;i>=g.length;i--)if(!dp[i]&&dp[i-g.length])dp[i]=[...dp[i-g.length],g];if(dp[n])break}
  for(let k=n;k>=1;k--)if(dp[k])return dp[k].flat();
  return blocks.slice().sort((a,b)=>a.length-b.length)[0]||[]
+}
+
+function groupRows(r){return Bgroups.get(bgroup(r))}
+function groupDone(s,r){return groupRows(r).every(x=>!!s.answers[x.id])}
+function judged(s,r){return !!s.answers[r.id]&&(s.finished||!isTest(s)&&(r.t==='A'||groupDone(s,r)))}
+function span(s,i){
+ const row=Q[s.ids[i]];if(row.t!=='B')return [i,i];
+ let a=i,b=i;while(a>0&&Q[s.ids[a-1]].t==='B'&&bgroup(Q[s.ids[a-1]])===bgroup(row))--a;
+ while(b+1<s.ids.length&&Q[s.ids[b+1]].t==='B'&&bgroup(Q[s.ids[b+1]])===bgroup(row))++b;
+ return [a,b]
+}
+// Do not recalculate completed grades. Expand unfinished legacy sessions only.
+function normalize(s){
+ if(!s||s.groupVersion===2||s.finished)return;
+ let orig=new Map(s.ids.map((id,i)=>[id,s.orders[i]])),focus=s.ids[s.pos],blocks=units(s.ids.map(id=>Q[id]));
+ if(!isTest(s))s.legacyCounted=Object.fromEntries(Object.keys(s.answers).map(id=>[id,true]));
+ s.ids=blocks.flatMap(g=>g.map(r=>r.id));
+ s.orders=blocks.flatMap(g=>{let ord=orig.get(g.find(r=>orig.has(r.id)).id)||ABC;return g.map(()=>ord)});
+ s.pos=Math.max(0,s.ids.indexOf(focus));s.grouped=true;s.groupVersion=2;
 }
 function stats(arr){return arr.reduce((n,r)=>n+!!state.done[r.id],0)}
 function mode(s){return {practice:'顺序刷题',test:'自测',miss:'错题重练',stars:'收藏练习',retry:'本轮错题',flag:'教材对照',search:'搜索练习'}[s.mode]}
@@ -111,7 +130,7 @@ function home(){
  let core=rows.filter(r=>r.c<=29),done=stats(core),next=core.find(r=>!state.done[r.id])||core[0],last=state.runs.practice;
  app.innerHTML=portals()+`<section class="hero">${$('#art').innerHTML}<div class="eyebrow">指南选择题 · 第 3 版</div><h1>章节刷题与基础自测</h1><p>29 章 · 1,341 道 A、B 型原题　<span style="white-space:nowrap">已练 ${done} 题</span></p><div class="row">${btn(last&&!last.finished?'resume:practice':'quick:'+next.c,(last&&!last.finished?'继续刷题':done?'接着刷题':'开始刷题')+icon('next'),'primary')}${btn('random',icon('shuffle')+'基础自测')}</div></section>${resumeBox()}
  <div class="ribbon"><div class="nav">${['全部','组织学','胚胎学','模拟卷'].map((l,i)=>btn('scope:'+i,l,scope===i?'on':'')).join('')}</div>${chooseType()}<label class="search push">${icon('search')}<input type="search" id="search" placeholder="搜索章节、题干或选项" aria-label="搜索章节、题干或选项" value="${esc(search)}"></label></div><div id="cards"></div>
- <footer><details><summary>题库来源、解析与计分</summary><p>《组织学与胚胎学应试指南》第 3 版共 29 章，A 型 700 题，B 型 641 题。另列书末 5 套模拟卷，每卷 13 道 A 型和 15 道 B 型题。B 型按指南共用选项整组出卷，组内小题分别作答、分别计分。</p><p>刷题按原序即时反馈。章节自测先 A 后 B，题型内随机排序，选项逐题打乱。每题 1 分，全部作答后交卷。“教材对照”题保留指南原答案，若另列兼收答案，两者均计分。题目与解析经扫描识别、整理和勘误。教材摘句与第 5 版对应纸质书页核对；相关背景与指南口径有差异时，以题后说明为准。</p><p>进度按做过的不同题目累计。自测交卷时才计入进度和错题，做对不扣减历史错次。记录仅存当前浏览器。</p></details></footer>`;
+ <footer><details><summary>题库来源、解析与计分</summary><p>《组织学与胚胎学应试指南》第 3 版共 29 章，A 型 700 题，B 型 641 题。另列书末 5 套模拟卷，每卷 13 道 A 型和 15 道 B 型题。B 型按指南共用选项整组出卷，组内小题分别作答、分别计分。</p><p>刷题按原序出题，A 型选后判分，B 型整组答完再判分。章节自测先 A 后 B，题型内随机排序，A 型选项逐题打乱，B 型同组共用一套选项排列。每题 1 分，全部作答后交卷。“教材对照”题保留指南原答案，若另列兼收答案，两者均计分。题目与解析经扫描识别、整理和勘误。教材摘句与第 5 版对应纸质书页核对；相关背景与指南口径有差异时，以题后说明为准。</p><p>进度按做过的不同题目累计。自测交卷时才计入进度和错题，做对不扣减历史错次。记录仅存当前浏览器。</p></details></footer>`;
  cards()
 }
 function cards(){
@@ -135,20 +154,20 @@ function cards(){
 function scoped(c){let k=search.trim().toLowerCase();return rows.filter(r=>r.c===c&&matches(r)&&(!k||chapterTitle(c).toLowerCase().includes(k)||('第'+c+'章').includes(k)||(r.q+r.o.join(' ')).toLowerCase().includes(k)))}
 function shelfRows(){return rows.filter(r=>(!shelfC||r.c===shelfC)&&matches(r)&&(page==='flag'?r.flag:state[page][r.id])).sort((a,b)=>page==='miss'?state.miss[b.id]-state.miss[a.id]:0)}
 function shelf(){
- let list=shelfRows(),name={miss:'错题本',stars:'收藏夹',flag:'教材对照'}[page];
- app.innerHTML=`<div class="line"><h2>${name} <small>${list.length} 题</small></h2>${btn('shelfStart',page==='miss'?'重练错题':'开始练习','primary',list.length?'':'disabled')}</div><div class="tags padded"><select style="max-width:65%" id="shelf" aria-label="选择章节"><option value="0">全部章节</option>${titles.map((v,i)=>`<option value="${i+1}" ${shelfC===i+1?'selected':''}>${chapterTitle(i+1)}</option>`).join('')}</select>${chooseType()}</div>${page==='flag'?'<p class="padded muted">这里列出指南与教材在名称、数值、题解或答案上需要区分的题目。</p>':''}<div class="padded">${list.map((r,i)=>btn('shelfStart:'+i,`<small>${chapterTitle(r.c)} · ${r.t} 型 第 ${r.n} 题　${page==='miss'?'累计答错 '+state.miss[r.id]+' 次':page==='flag'?r.flag:''}</small>${esc(r.q)}`,'listitem')).join('')||'<div class="empty muted">当前范围暂无题目</div>'}</div>`
+ let primary=shelfRows(),ids=new Set(primary.map(r=>r.id)),list=units(primary).flat(),name={miss:'错题本',stars:'收藏夹',flag:'教材对照'}[page];
+ app.innerHTML=`<div class="line"><h2>${name} <small>${list.length} 题</small></h2>${btn('shelfStart',page==='miss'?'重练错题':'开始练习','primary',list.length?'':'disabled')}</div><div class="tags padded"><select style="max-width:65%" id="shelf" aria-label="选择章节"><option value="0">全部章节</option>${titles.map((v,i)=>`<option value="${i+1}" ${shelfC===i+1?'selected':''}>${chapterTitle(i+1)}</option>`).join('')}</select>${chooseType()}</div>${page==='flag'?'<p class="padded muted">这里列出指南与教材在名称、数值、题解或答案上需要区分的题目。</p>':''}<div class="padded">${list.map((r,i)=>btn('shelfStart:'+r.id,`<small>${chapterTitle(r.c)} · ${r.t} 型 第 ${r.n} 题　${!ids.has(r.id)?'同组小题':page==='miss'?'累计答错 '+state.miss[r.id]+' 次':page==='flag'?r.flag:''}</small>${esc(r.q)}`,'listitem')).join('')||'<div class="empty muted">当前范围暂无题目</div>'}</div>`
 }
 function ask(title,body,ok,fn){pending=fn;modal.innerHTML=`<h2>${title}</h2>${body}<div class="bottom">${btn('cancel','取消')}${btn('confirm',ok,'primary')}</div>`;modal.showModal()}
 function create(list,modeName,name,pos=0,score='',mixed=false){
  if(!list.length)return;
  let slot=modeName==='test'?'test':modeName==='practice'?'practice':'extra';
  let launch=()=>{
-  let rr=list,orders=list.map(()=>ABC);
+  let rr=units(list).flat(),orders=rr.map(()=>ABC),focus=list[pos]?.id;
   if(slot==='test'){
    const blocks=units(list),groups=mixed?shuffle(blocks):['A','B'].flatMap(t=>shuffle(blocks.filter(g=>g[0].t===t)));
    rr=groups.flat();orders=groups.flatMap(g=>{const seq=shuffle(ABC).join('');return g.map(()=>seq)});
   }
-  let s={name,mode:modeName,ids:rr.map(r=>r.id),orders,pos,answers:{},finished:false,score,time:Date.now(),grouped:slot==='test'};
+  let s={name,mode:modeName,ids:rr.map(r=>r.id),orders,pos:slot==='test'?0:Math.max(0,rr.findIndex(r=>r.id===focus)),answers:{},finished:false,score,time:Date.now(),grouped:true,groupVersion:2};
   state.runs[slot]=s;active=slot;save();go('quiz')
  };
  let prev=state.runs[slot];
@@ -163,10 +182,19 @@ function record(id,c){state.done[id]=true;if(!grade(Q[id],c))state.miss[id]=(sta
 function finish(){let s=current();if(s.finished||answered(s)!==s.ids.length)return;if(isTest(s)){s.ids.forEach(id=>record(id,s.answers[id]));let score=s.ids.length-wrongIds(s).length;if(s.score)state.best[s.score]=Math.max(parseInt(state.best[s.score])||0,score)+'/'+s.ids.length}
  s.finished=true;s.time=Date.now();save();go('result')}
 function jump(i){let s=current();if(!s||!Number.isInteger(i)||i<0||i>=s.ids.length||s.pos===i)return;s.pos=i;save();quiz();window.scrollTo(0,0);const h=app.querySelector('.question h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
-function choose(c){
+function choose(c,position){
  let s=current();if(!s||page!=='quiz'||modal.open||!ABC.includes(c)||c.length!==1)return;
- let id=s.ids[s.pos];if(s.finished||(!isTest(s)&&s.answers[id]))return;
- s.answers[id]=c;s.time=Date.now();if(!isTest(s))record(id,c);save();quiz()
+ let i=Number.isInteger(position)?position:s.pos;
+ if(i<0||i>=s.ids.length||s.finished)return;
+ let id=s.ids[i],r=Q[id];if(!isTest(s)&&judged(s,r))return;
+ let pane=document.getElementById('bsub-'+i),offset=pane?.getBoundingClientRect().top;
+ s.pos=i;s.answers[id]=c;s.time=Date.now();
+ if(!isTest(s)){
+   if(r.t==='A')record(id,c);
+   else if(groupDone(s,r))for(const row of groupRows(r))if(!s.legacyCounted?.[row.id])record(row.id,s.answers[row.id]);
+ }
+ save();quiz();if(pane){let el=document.getElementById('bsub-'+i);if(el)window.scrollBy(0,el.getBoundingClientRect().top-offset)}
+
 }
 const keyTerms='配子|分泌期|增生期|第一房间隔|第二房间隔|中肾旁管|输尿管芽|内细胞群|滋养层|间充质|外胚层|内胚层|中胚层|基蜕膜|皮质迷路|肾小体|球旁细胞|微绒毛|表面活性物质|气血屏障|Ⅲ型胶原|内皮细胞|内皮|间皮|抗原抗体|粗面内质网|滑面内质网|核糖体|线粒体|高尔基复合体|溶酶体|嗜酸性|嗜碱性|细胞外基质|形态科学|单层扁平上皮|单层柱状上皮|纤毛|胶原纤维|弹性纤维|微管|紧密连接|缝隙连接|桥粒|胞体|树突|轴突|髓鞘|横小管|终池|三联体|肌质网|闰盘|血小板|红细胞|白细胞|骨陷窝|骨小管|浆细胞|巨噬细胞|成纤维细胞|受精|卵裂|排卵|视锥细胞|视杆细胞|色素上皮|内耳|胰岛素|肝小叶|中央静脉|盐酸|甲状腺激素|降钙素|神经管|神经嵴|卵圆孔|视杯|精原细胞|卵母细胞|抗体|葡萄糖|电子束|透射电镜|扫描电镜';
 function highlight(str,r){
@@ -190,22 +218,34 @@ function feedback(s,r,order,c){
  <div class="knowledge"><b>教材知识点 · ${l[0]}</b>${r.ex?`<p>${highlight(r.ex,r)}</p>`:''}<p class="small muted">北医《组织学与胚胎学》第 5 版 · 第 ${r.ref} 页${r.ex?' · 相关摘句':' · 相关内容'}</p></div>`}
  <div class="sources">《组织学与胚胎学应试指南》第 3 版 · ${chapterTitle(r.c)}<br>题目第 ${r.p} 页 · ${r.t} 型第 ${r.n} 题 · 答案第 ${r.ap} 页</div></div>`
 }
+
+function groupBody(s,start,end){
+ const r=Q[s.ids[start]],order=s.orders[start],all=s.ids.slice(start,end+1),distinct=all.some((id,j)=>s.orders[start+j]!==order);
+ let num=all.filter(id=>s.answers[id]).length,graded=s.finished||(!isTest(s)&&groupDone(s,r));
+ const bankOptions=ord=>[...ord].map((v,j)=>'<li><b>'+ABC[j]+'</b><span>'+esc(r.o[ABC.indexOf(v)])+'</span></li>').join('');
+ return '<p class="muted small groupdesc">'+esc(chapterTitle(r.c))+' · B 型共用选项组 '+esc(r.group)+'</p><h2>共用备选答案</h2>'+
+ (distinct?'<p>历史答卷保留作答时各题的选项排列。</p>':'<ol class="sharedopts">'+bankOptions(order)+'</ol>')+
+ '<p class="groupstate" role="status">'+(s.finished?'答卷回顾':isTest(s)?'本组已答 '+num+' / '+all.length+'，交卷后统一判分。':graded?'本组已完成，以下为逐题反馈。':'本组已答 '+num+' / '+all.length+'，全部答完才判分；判分前可以改选。')+'</p>'+
+ all.map((id,ix)=>{let i=start+ix,q=rubricRow(s,Q[id]),ord=s.orders[i],c=s.answers[id];return '<section class="bsub" id="bsub-'+i+'" aria-label="第 '+q.n+' 题"><div class="line"><small>组内第 '+(ix+1)+' / '+all.length+' 题 · 原题 '+q.n+'</small>'+btn('bstar:'+i,state.stars[id]?'已收藏':'收藏',state.stars[id]?'soft mini':'mini','aria-label="收藏原题 '+q.n+'"')+'</div><h3>'+esc(q.q)+'</h3>'+(distinct?'<ol class="sharedopts">'+bankOptions(ord)+'</ol>':'')+
+ '<div class="bchoices" role="group" aria-label="原题 '+q.n+' 作答">'+[...ord].map((v,j)=>btn('choose:'+v+':'+i,ABC[j],'option'+(v===c?' chosen':'')+(graded&&grade(q,v)?' good':graded&&v===c?' wrong':''),'aria-label="'+esc(ABC[j]+' '+q.o[ABC.indexOf(v)])+'" aria-pressed="'+(v===c)+'" '+(graded?'disabled':''))).join('')+'</div>'+
+ (graded&&c?feedback(s,q,ord,c).replace('id="solution"','id="solution-'+i+'"'):'')+'</section>'}).join('')
+}
 function quiz(){
  const s=current(),i=s.pos,id=s.ids[i],r=rubricRow(s,Q[id]),order=s.orders[i],c=s.answers[id],locked=s.finished||!isTest(s)&&!!c,done=answered(s),N=s.ids.length;
  const option=[...order].map((v,j)=>{
   let good=locked&&grade(r,v),bad=locked&&v===c&&!good,label=good?(v===c?'答对':r.alt===v?'兼收':r.flag?'指南':'正确'):bad?'错选':'';
   return btn('choose:'+v,`<b>${ABC[j]}</b><span>${esc(r.o[ABC.indexOf(v)])}</span>${label?'<em>'+label+'</em>':''}`,'option'+(v===c?' chosen':'')+(good?' good':bad?' wrong':''),`aria-pressed="${v===c}" ${locked?'disabled':''}`)
  }).join('');
- let complete=done===N,finalStep=i===N-1;
- let controls=`<div class="bottom">${btn('prev','上一题','',i===0?'disabled':'')}${btn('card','答题卡','bare mobile')}${btn('next','下一题','',finalStep?'disabled':'')}${finalStep||complete?btn(s.finished?'result':'finish',s.finished?'返回成绩':isTest(s)?'交卷':'查看成绩','primary'):''}</div>`;
- app.innerHTML=`<div class="line crumb">${btn('home',icon('back')+'目录','bare')}<h2>${s.finished?'答卷回顾':mode(s)}</h2>${btn('star',icon('star',!!state.stars[id])+(state.stars[id]?'已收藏':'收藏'),state.stars[id]?'soft mini':'mini')}</div>
+ let [start,end]=span(s,i),isB=r.t==='B',complete=done===N,finalStep=end===N-1;
+ let controls=`<div class="bottom">${btn('prev',isB?'上一组 / 题':'上一题','',start===0?'disabled':'')}${btn('card','答题卡','bare mobile')}${btn('next',isB?'下一组 / 题':'下一题','',finalStep?'disabled':'')}${finalStep||complete?btn(s.finished?'result':'finish',s.finished?'返回成绩':isTest(s)?'交卷':'查看成绩','primary'):''}</div>`;
+ app.innerHTML=`<div class="line crumb">${btn('home',icon('back')+'目录','bare')}<h2>${s.finished?'答卷回顾':mode(s)}</h2>${isB?'':btn('star',icon('star',!!state.stars[id])+(state.stars[id]?'已收藏':'收藏'),state.stars[id]?'soft mini':'mini')}</div>
  <div class="quiz"><article class="panel question"><div class="line"><span class="pill">${r.t} 型 · ${r.t==='A'?'单项选择':'共用选项'}</span><span class="muted">${i+1} / ${N}</span></div>
- <p class="muted small" style="margin-top:14px">${chapterTitle(r.c)} · 原题 ${r.n}${r.t==='B'?'　共用选项组 '+r.group+(s.grouped?' · 组内第 '+(Bgroups.get(bgroup(r)).findIndex(v=>v.id===r.id)+1)+' / '+Bgroups.get(bgroup(r)).length+' 题':''):''}</p>
+ ${isB?groupBody(s,start,end):`<p class="muted small" style="margin-top:14px">${chapterTitle(r.c)} · 原题 ${r.n}${r.t==='B'?'　共用选项组 '+r.group+(s.grouped?' · 组内第 '+(Bgroups.get(bgroup(r)).findIndex(v=>v.id===r.id)+1)+' / '+Bgroups.get(bgroup(r)).length+' 题':''):''}</p>
  <h2>${esc(r.q)}</h2><div class="options">${option}</div>
- ${locked?feedback(s,r,order,c):''}${controls}</article>
+ ${locked?feedback(s,r,order,c):''}`}${controls}</article>
  <aside id="sheet" class="panel side"><div class="line"><h3>答题卡</h3><span class="small muted">已答 ${done} / ${N}</span></div><div style="margin:13px 0">${bar(done,N)}</div>
- <p class="small muted">${s.finished?'点击题号查看解析':isTest(s)?'交卷前可改选，交卷后显示解析。':'选择后即时判题，答错自动记入错题本。'}</p>
- <div class="jump">${s.ids.map((id,j)=>{let a=s.answers[id];return btn('jump:'+j,j+1,(j===i?'current ':'')+(!a?'':!s.finished&&isTest(s)?'chosen':grade(rubricRow(s,Q[id]),a)?'good':'wrong'))}).join('')}</div>
+ <p class="small muted">${s.finished?'点击题号查看解析':isTest(s)?'交卷前可改选，交卷后显示解析。':'A 型单题即判；B 型整组答齐再判。'}</p>
+ <div class="jump">${s.ids.map((id,j)=>{let a=s.answers[id];return btn('jump:'+j,j+1,(j===i?'current ':'')+(!a?'':!judged(s,Q[id])?'chosen':grade(rubricRow(s,Q[id]),a)?'good':'wrong'))}).join('')}</div>
  ${s.finished?btn('result','返回成绩','primary fill'):btn(complete?'finish':'empty',complete?isTest(s)?'交卷':'查看成绩':'跳到未答题','primary fill')}
  ${btn('home',s.finished?'返回目录':'暂存并返回','bare fill')}<p class="muted small">点击上一题、下一题或答题卡切题；也可使用方向键。</p></aside></div>`;
  const box=$('.jump'),cur=$('.current');if(cur)box.scrollTop=cur.offsetTop-box.offsetTop-box.clientHeight/2
@@ -213,7 +253,7 @@ function quiz(){
 function result(){
  let s=current(),bad=wrongIds(s),n=s.ids.length,correct=n-bad.length;
  app.innerHTML=`<div class="crumb">${btn('home',icon('back')+'章节目录','bare')}</div><div class="panel stack"><h2>${s.name} · ${mode(s)}成绩</h2><div class="score">${correct} <small>/ ${n} 分</small></div><p>正确率 ${percent(correct,n)}%　<span class="ok">答对 ${correct}</span>　<span class="fail">答错 ${bad.length}</span></p>${bar(correct,n)}<div class="tags">${bad.length?btn('retry','重练本轮错题','primary'):''}${btn('review:0','逐题回顾',bad.length?'':'primary')}${btn('again','再来一轮')}</div></div>
- <div class="line"><h2>答卷明细</h2>${bad.length?btn('only',subset?'显示全部':'只看错题','mini'):''}</div>${s.ids.map((id,i)=>{let r=rubricRow(s,Q[id]),order=s.orders[i],ok=grade(r,s.answers[id]);if(subset&&ok)return '';return btn('review:'+i,`<small class="${ok?'ok':'fail'}">${i+1}. ${ok?'答对':'答错'}　你的选择 ${ABC[order.indexOf(s.answers[id])]}　答案 ${[r.k,r.alt].filter(Boolean).map(l=>ABC[order.indexOf(l)]).join(' / ')}</small>${esc(r.q)}`,'listitem')}).join('')}`
+ <div class="line"><h2>答卷明细</h2>${bad.length?btn('only',subset?'显示全部':'只看错题','mini'):''}</div>${s.ids.map((id,i)=>{let r=rubricRow(s,Q[id]),order=s.orders[i],ok=grade(r,s.answers[id]);if(subset&&ok&&!(r.t==='B'&&groupRows(r).some(t=>bad.includes(t.id))))return '';return btn('review:'+i,`<small class="${ok?'ok':'fail'}">${i+1}. ${ok?'答对':'答错'}　你的选择 ${ABC[order.indexOf(s.answers[id])]}　答案 ${[r.k,r.alt].filter(Boolean).map(l=>ABC[order.indexOf(l)]).join(' / ')}</small>${esc(r.q)}`,'listitem')}).join('')}`
 }
 function render(){nav();if(page==='home')home();else if(page==='guide'||page==='past')essayPage();else if(page==='terms')termPage();else if(page==='quiz')quiz();else if(page==='result')result();else shelf()}
 function dispatch(value){
@@ -233,10 +273,10 @@ function dispatch(value){
   if(a==='termShuffle'){termQueue=shuffle(termQueue);termIndex=0;termShown=false;termMove(0);return}
  }
  if(a==='scope'){scope=j;home();return}
- if(a==='resume'){active=x;go(current().finished?'result':'quiz');return}
+ if(a==='resume'){active=x;normalize(current());save();go(current().finished?'result':'quiz');return}
  if(a==='random'){randomTest();return}
  if(a==='quick'){let list=rows.filter(r=>r.c===j);create(list,'practice',titles[j-1],Math.max(0,list.findIndex(r=>!state.done[r.id])));return}
- if(a==='shelfStart'){create(shelfRows(),page,shelfC?titles[shelfC-1]:'全部章节',j||0);return}
+ if(a==='shelfStart'){const ls=units(shelfRows()).flat();create(ls,page,shelfC?titles[shelfC-1]:'全部章节',Math.max(0,ls.findIndex(r=>r.id===x)));return}
  if(a==='practice'||a==='test'){let rr=scoped(j);create(rr,a,titles[j-1]+(kind==='all'?'':' · '+kind+' 型')+(search.trim()?' · 搜索':''),0,search.trim()?'':j+'-'+kind);return}
  if(!s)return;
  if(a==='review'){s.pos=j;go('quiz');return}
@@ -247,9 +287,14 @@ function dispatch(value){
  if(a==='finish'){if(s.finished)return;if(answered(s)!==s.ids.length){const missing=s.ids.length-answered(s);ask('还有 '+missing+' 题未答','<p>留在当前题，或选择前往第一道未答题。</p>','前往未答题',()=>jump(s.ids.findIndex(id=>!s.answers[id])));return}if(isTest(s))ask('确认交卷？','<p>全部题目已作答。交卷后将统计成绩和错题，并展开逐题解析入口。</p>','确认交卷',finish);else finish();return}
  if(a==='card'){$('#sheet').scrollIntoView();return}
  if(a==='empty'){const j=s.ids.findIndex(id=>!s.answers[id]);if(j>=0)ask('前往未答题？','<p>将从当前第 '+(s.pos+1)+' 题前往第 '+(j+1)+' 题。</p>','前往第 '+(j+1)+' 题',()=>jump(j));return}
- if(a==='choose'){choose(x);return}
+ if(a==='bstar'){const id=s.ids[j];if(!id)return;if(state.stars[id])delete state.stars[id];else state.stars[id]=true;save();quiz();return}
+ if(a==='choose'){const z=value.split(':')[2];choose(x,z===undefined?undefined:Number(z));return}
  if(a==='star'){let id=s.ids[s.pos];if(state.stars[id])delete state.stars[id];else state.stars[id]=true;save();quiz();return}
- if(a==='jump'||a==='prev'||a==='next')jump(a==='jump'?j:s.pos+(a==='prev'?-1:1))
+ if(a==='jump'||a==='prev'||a==='next'){
+ const [first,last]=span(s,s.pos);let dst=a==='jump'?j:a==='prev'?first-1:last+1;
+ if(a==='prev'&&dst>=0)dst=span(s,dst)[0];jump(dst);
+ if(a==='jump')document.getElementById('bsub-'+dst)?.scrollIntoView({block:'center'})
+ }
 }
 document.addEventListener('change',e=>{if(e.target.id==='termChapter'){openTerms(+e.target.value);return}if(e.target.id==='essayFilter'){essayFilter=e.target.value;essayList();return}if(e.target.id==='kind'){kind=e.target.value;if(page==='home')cards();else shelf()}if(e.target.id==='shelf'){shelfC=+e.target.value;shelf()}});
 document.addEventListener('input',e=>{if(e.target.id==='essayTerm'){essayTerm=e.target.value;essayList();return}if(e.target.dataset.draft){state.essayNotes||={};let id=e.target.dataset.draft;if(e.target.value)state.essayNotes[id]=e.target.value;else delete state.essayNotes[id];save();return}if(e.target.id==='search'){search=e.target.value;cards()}});
@@ -306,6 +351,6 @@ function handleClick(e){
 }
 document.addEventListener('click',handleClick);
 
-document.addEventListener('keydown',e=>{if(page!=='quiz'||modal.open||e.metaKey||e.ctrlKey||e.altKey||e.repeat||e.target.closest('input,textarea,select,[contenteditable=true]')||!freshState())return;let k=e.key.toUpperCase();if(k==='ARROWLEFT'||k==='ARROWRIGHT'){e.preventDefault();dispatch(k==='ARROWLEFT'?'prev':'next')}else if(/^[A-E1-5]$/.test(k)){let s=current();choose(s.orders[s.pos][ABC.includes(k)?ABC.indexOf(k):+k-1])}});
+document.addEventListener('keydown',e=>{if(page!=='quiz'||modal.open||e.metaKey||e.ctrlKey||e.altKey||e.repeat||e.target.closest('input,textarea,select,[contenteditable=true]')||!freshState())return;let k=e.key.toUpperCase();if(k==='ARROWLEFT'||k==='ARROWRIGHT'){e.preventDefault();dispatch(k==='ARROWLEFT'?'prev':'next')}else if(/^[A-E1-5]$/.test(k)){let s=current(),p=e.target.closest('.bsub'),i=p?Number(p.id.slice(5)):s.pos;choose(s.orders[i][ABC.includes(k)?ABC.indexOf(k):+k-1],i)}});
 render();
 </script></body></html>
