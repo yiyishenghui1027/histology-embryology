@@ -16,7 +16,10 @@ h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.4}h1{font-size:clamp(25px,3vw,34px);l
  .option:focus:not(:focus-visible),html[data-input-mode="pointer"] .option:focus{outline:none}
  .option:focus-visible{outline:2px dashed var(--blue);outline-offset:3px}
  @media (hover:none),(pointer:coarse){button,summary{-webkit-tap-highlight-color:transparent}}
-.sharedopts{list-style:none;margin:12px 0;padding:0;display:grid;gap:4px}.sharedopts li{display:flex;gap:.65em;align-items:baseline}.sharedopts li b{color:var(--blue)}.groupdesc{margin:14px 0 3px}.groupstate{padding:9px 11px;border-left:3px solid var(--bar);background:var(--soft);font-size:14px;margin:14px 0}.bsub{padding:15px 0;border-top:1px solid var(--line)}.bsub h3{font-size:17px;margin:7px 0 10px}.bchoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.bchoices .option{display:flex;justify-content:center;min-width:0;min-height:44px;padding:5px;border-radius:8px}.bchoices .option:disabled{opacity:1}.bchoices .option.good{color:var(--good)}.bchoices .option.wrong{color:var(--bad)}</style></head><body>
+.sharedopts{list-style:none;margin:12px 0;padding:0;display:grid;gap:4px}.sharedopts li{display:flex;gap:.65em;align-items:baseline}.sharedopts li b{color:var(--blue)}.groupdesc{margin:14px 0 3px}.groupstate{padding:9px 11px;border-left:3px solid var(--bar);background:var(--soft);font-size:14px;margin:14px 0}.bsub{padding:15px 0;border-top:1px solid var(--line)}.bsub h3{font-size:17px;margin:7px 0 10px}.bchoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.bchoices .option{display:flex;justify-content:center;min-width:0;min-height:44px;padding:5px;border-radius:8px}.bchoices .option:disabled{opacity:1}.bchoices .option.good{color:var(--good)}.bchoices .option.wrong{color:var(--bad)}
+/* Answer card: separate types; B units use wider, single range buttons. */
+.jump{display:block;overflow-x:hidden}.cardsection+.cardsection{margin-top:13px;padding-top:10px;border-top:1px solid var(--line)}.cardsection h4{font-size:13px;margin:0 0 8px;color:var(--blue);font-weight:650}.cardgrid{display:grid;gap:7px}.cardgrid-a{grid-template-columns:repeat(auto-fit,minmax(40px,1fr))}.cardgrid-b{grid-template-columns:repeat(auto-fit,minmax(84px,1fr))}.jump .cardgrid button{min-width:0;min-height:44px;padding:4px 2px;white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}.jump .cardgrid button small{display:block;font-size:11px;line-height:1.15;margin:2px 0 0}.jump .partial{background:var(--soft);color:var(--blue);border-color:var(--blue);border-style:dashed}.jump .cardgrid button.current{outline-offset:0}
+</style></head><body>
 <header><div class="wrap"><button class="brand" data-a="home"><span class="logo"><svg class="icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M29 16c0 7-6 13-13 13S3 24 3 17C3 9 9 3 16 3s13 6 13 13Z"/><circle cx="14" cy="17" r="5.6"/><circle cx="22" cy="10" r="1.6"/><path d="M20 23q3-1 4-5M8 11l2-2" stroke-linecap="round"/></svg></span>组织学与胚胎学</button><nav class="nav" id="nav"></nav><button id="theme" class="push" data-a="theme"></button></div></header><div id="warn"></div>
 <script type="application/json" id="detailed-explanations">{}</script>
 <main id="view" tabindex="-1"></main><dialog id="modal"></dialog>
@@ -71,7 +74,7 @@ function span(s,i){
 }
 // Do not recalculate completed grades. Expand unfinished legacy sessions only.
 function normalize(s){
- if(!s||s.groupVersion===2||s.finished)return;
+ if(!s||s.groupVersion>=2||s.finished)return;
  let orig=new Map(s.ids.map((id,i)=>[id,s.orders[i]])),focus=s.ids[s.pos],blocks=units(s.ids.map(id=>Q[id]));
  if(!isTest(s))s.legacyCounted=Object.fromEntries(Object.keys(s.answers).map(id=>[id,true]));
  s.ids=blocks.flatMap(g=>g.map(r=>r.id));
@@ -158,16 +161,17 @@ function shelf(){
  app.innerHTML=`<div class="line"><h2>${name} <small>${list.length} 题</small></h2>${btn('shelfStart',page==='miss'?'重练错题':'开始练习','primary',list.length?'':'disabled')}</div><div class="tags padded"><select style="max-width:65%" id="shelf" aria-label="选择章节"><option value="0">全部章节</option>${titles.map((v,i)=>`<option value="${i+1}" ${shelfC===i+1?'selected':''}>${chapterTitle(i+1)}</option>`).join('')}</select>${chooseType()}</div>${page==='flag'?'<p class="padded muted">这里列出指南与教材在名称、数值、题解或答案上需要区分的题目。</p>':''}<div class="padded">${list.map((r,i)=>btn('shelfStart:'+r.id,`<small>${chapterTitle(r.c)} · ${r.t} 型 第 ${r.n} 题　${!ids.has(r.id)?'同组小题':page==='miss'?'累计答错 '+state.miss[r.id]+' 次':page==='flag'?r.flag:''}</small>${esc(r.q)}`,'listitem')).join('')||'<div class="empty muted">当前范围暂无题目</div>'}</div>`
 }
 function ask(title,body,ok,fn){pending=fn;modal.innerHTML=`<h2>${title}</h2>${body}<div class="bottom">${btn('cancel','取消')}${btn('confirm',ok,'primary')}</div>`;modal.showModal()}
-function create(list,modeName,name,pos=0,score='',mixed=false){
+function create(list,modeName,name,pos=-1,score='',mixed=false){
  if(!list.length)return;
  let slot=modeName==='test'?'test':modeName==='practice'?'practice':'extra';
  let launch=()=>{
-  let rr=units(list).flat(),orders=rr.map(()=>ABC),focus=list[pos]?.id;
+  const blocks=units(list),byType=t=>blocks.filter(g=>g[0].t===t);
+  let rr=['A','B'].flatMap(t=>byType(t)).flat(),orders=rr.map(()=>ABC),focus=list[pos]?.id;
   if(slot==='test'){
-   const blocks=units(list),groups=mixed?shuffle(blocks):['A','B'].flatMap(t=>shuffle(blocks.filter(g=>g[0].t===t)));
+   const groups=['A','B'].flatMap(t=>shuffle(byType(t)));
    rr=groups.flat();orders=groups.flatMap(g=>{const seq=shuffle(ABC).join('');return g.map(()=>seq)});
   }
-  let s={name,mode:modeName,ids:rr.map(r=>r.id),orders,pos:slot==='test'?0:Math.max(0,rr.findIndex(r=>r.id===focus)),answers:{},finished:false,score,time:Date.now(),grouped:true,groupVersion:2};
+  let s={name,mode:modeName,ids:rr.map(r=>r.id),orders,pos:slot==='test'||pos<0?0:Math.max(0,rr.findIndex(r=>r.id===focus)),answers:{},finished:false,score,time:Date.now(),grouped:true,groupVersion:3};
   state.runs[slot]=s;active=slot;save();go('quiz')
  };
  let prev=state.runs[slot];
@@ -226,9 +230,26 @@ function groupBody(s,start,end){
  return '<p class="muted small groupdesc">'+esc(chapterTitle(r.c))+' · B 型共用选项组 '+esc(r.group)+'</p><h2>共用备选答案</h2>'+
  (distinct?'<p>历史答卷保留作答时各题的选项排列。</p>':'<ol class="sharedopts">'+bankOptions(order)+'</ol>')+
  '<p class="groupstate" role="status">'+(s.finished?'答卷回顾':isTest(s)?'本组已答 '+num+' / '+all.length+'，交卷后统一判分。':graded?'本组已完成，以下为逐题反馈。':'本组已答 '+num+' / '+all.length+'，全部答完才判分；判分前可以改选。')+'</p>'+
- all.map((id,ix)=>{let i=start+ix,q=rubricRow(s,Q[id]),ord=s.orders[i],c=s.answers[id];return '<section class="bsub" id="bsub-'+i+'" aria-label="第 '+q.n+' 题"><div class="line"><small>组内第 '+(ix+1)+' / '+all.length+' 题 · 原题 '+q.n+'</small>'+btn('bstar:'+i,state.stars[id]?'已收藏':'收藏',state.stars[id]?'soft mini':'mini','aria-label="收藏原题 '+q.n+'"')+'</div><h3>'+esc(q.q)+'</h3>'+(distinct?'<ol class="sharedopts">'+bankOptions(ord)+'</ol>':'')+
+ all.map((id,ix)=>{let i=start+ix,q=rubricRow(s,Q[id]),ord=s.orders[i],c=s.answers[id];return '<section class="bsub" id="bsub-'+i+'" aria-label="第 '+q.n+' 题"><div class="line"><small>组内第 '+(ix+1)+' / '+all.length+' 题 · 第 '+(i+1)+' 题 · 原题 '+q.n+'</small>'+btn('bstar:'+i,state.stars[id]?'已收藏':'收藏',state.stars[id]?'soft mini':'mini','aria-label="收藏原题 '+q.n+'"')+'</div><h3>'+esc(q.q)+'</h3>'+(distinct?'<ol class="sharedopts">'+bankOptions(ord)+'</ol>':'')+
  '<div class="bchoices" role="group" aria-label="原题 '+q.n+' 作答">'+[...ord].map((v,j)=>btn('choose:'+v+':'+i,ABC[j],'option'+(v===c?' chosen':'')+(graded&&grade(q,v)?' good':graded&&v===c?' wrong':''),'aria-label="'+esc(ABC[j]+' '+q.o[ABC.indexOf(v)])+'" aria-pressed="'+(v===c)+'" '+(graded?'disabled':''))).join('')+'</div>'+
  (graded&&c?feedback(s,q,ord,c).replace('id="solution"','id="solution-'+i+'"'):'')+'</section>'}).join('')
+}
+// One card per answer unit. Historic attempts retain their original position numbers.
+function cardRange(start,end){return start===end?String(start+1):(start+1)+'～'+(end+1)}
+function answerCard(s){
+ const sections={A:[],B:[]};let mixed=false,seenB=false;
+ for(let i=0;i<s.ids.length;){
+   const [start,end]=span(s,i),r=Q[s.ids[start]],ids=s.ids.slice(start,end+1),size=ids.length,n=ids.filter(id=>s.answers[id]).length;
+   if(r.t==='B')seenB=true;else if(seenB)mixed=true;
+   const locked=n===size&&(s.finished||ids.every(id=>judged(s,Q[id]))),bad=locked&&ids.some(id=>!grade(rubricRow(s,Q[id]),s.answers[id]));
+   const status=n===0?'未答':n<size?'已答 '+n+' / '+size:locked?(bad?'已判，有错题':'已判，全对'):'已答，待判';
+   const stateClass=n===0?'':n<size?' partial':locked?(bad?' wrong':' good'):' chosen';
+   const current=s.pos>=start&&s.pos<=end,label=cardRange(start,end),range=r.t==='B'?' B 型组题 ':' A 型题 ';
+   const view=n>0&&n<size?label+'<small>'+n+'/'+size+'</small>':label;
+   sections[r.t].push(btn('jump:'+start,view,(current?'current':'')+stateClass,'aria-label="'+esc(range+label+'，'+status)+'" title="'+esc(status)+'" data-start="'+start+'" data-end="'+end+'"'+(current?' aria-current="true"':'')));
+   i=end+1;
+ }
+ return (mixed?'<p class="muted small">历史答卷按原作答编号列出。</p>':'')+'<div class="jump">'+['A','B'].map(t=>sections[t].length?'<section class="cardsection"><h4>'+t+' 型题</h4><div class="cardgrid cardgrid-'+t.toLowerCase()+'">'+sections[t].join('')+'</div></section>':'').join('')+'</div>';
 }
 function quiz(){
  const s=current(),i=s.pos,id=s.ids[i],r=rubricRow(s,Q[id]),order=s.orders[i],c=s.answers[id],locked=s.finished||!isTest(s)&&!!c,done=answered(s),N=s.ids.length;
@@ -239,16 +260,16 @@ function quiz(){
  let [start,end]=span(s,i),isB=r.t==='B',complete=done===N,finalStep=end===N-1;
  let controls=`<div class="bottom">${btn('prev',isB?'上一组 / 题':'上一题','',start===0?'disabled':'')}${btn('card','答题卡','bare mobile')}${btn('next',isB?'下一组 / 题':'下一题','',finalStep?'disabled':'')}${finalStep||complete?btn(s.finished?'result':'finish',s.finished?'返回成绩':isTest(s)?'交卷':'查看成绩','primary'):''}</div>`;
  app.innerHTML=`<div class="line crumb">${btn('home',icon('back')+'目录','bare')}<h2>${s.finished?'答卷回顾':mode(s)}</h2>${isB?'':btn('star',icon('star',!!state.stars[id])+(state.stars[id]?'已收藏':'收藏'),state.stars[id]?'soft mini':'mini')}</div>
- <div class="quiz"><article class="panel question"><div class="line"><span class="pill">${r.t} 型 · ${r.t==='A'?'单项选择':'共用选项'}</span><span class="muted">${i+1} / ${N}</span></div>
+ <div class="quiz"><article class="panel question"><div class="line"><span class="pill">${r.t} 型 · ${r.t==='A'?'单项选择':'共用选项'}</span><span class="muted">${cardRange(start,end)} / ${N}</span></div>
  ${isB?groupBody(s,start,end):`<p class="muted small" style="margin-top:14px">${chapterTitle(r.c)} · 原题 ${r.n}${r.t==='B'?'　共用选项组 '+r.group+(s.grouped?' · 组内第 '+(Bgroups.get(bgroup(r)).findIndex(v=>v.id===r.id)+1)+' / '+Bgroups.get(bgroup(r)).length+' 题':''):''}</p>
  <h2>${esc(r.q)}</h2><div class="options">${option}</div>
  ${locked?feedback(s,r,order,c):''}`}${controls}</article>
  <aside id="sheet" class="panel side"><div class="line"><h3>答题卡</h3><span class="small muted">已答 ${done} / ${N}</span></div><div style="margin:13px 0">${bar(done,N)}</div>
- <p class="small muted">${s.finished?'点击题号查看解析':isTest(s)?'交卷前可改选，交卷后显示解析。':'A 型单题即判；B 型整组答齐再判。'}</p>
- <div class="jump">${s.ids.map((id,j)=>{let a=s.answers[id];return btn('jump:'+j,j+1,(j===i?'current ':'')+(!a?'':!judged(s,Q[id])?'chosen':grade(rubricRow(s,Q[id]),a)?'good':'wrong'))}).join('')}</div>
+ <p class="small muted">${s.finished?'点击题号或组号查看解析':isTest(s)?'交卷前可改选，交卷后显示解析。':'A 型单题即判；B 型整组答齐再判。'}</p>
+ ${answerCard(s)}
  ${s.finished?btn('result','返回成绩','primary fill'):btn(complete?'finish':'empty',complete?isTest(s)?'交卷':'查看成绩':'跳到未答题','primary fill')}
- ${btn('home',s.finished?'返回目录':'暂存并返回','bare fill')}<p class="muted small">点击上一题、下一题或答题卡切题；也可使用方向键。</p></aside></div>`;
- const box=$('.jump'),cur=$('.current');if(cur)box.scrollTop=cur.offsetTop-box.offsetTop-box.clientHeight/2
+ ${btn('home',s.finished?'返回目录':'暂存并返回','bare fill')}<p class="muted small">B 型组号表示连续小题；全部答齐后标记为已答。点击答题卡可跳转，亦可使用方向键。</p></aside></div>`;
+ const box=$('.jump'),cur=$('.jump .current');if(cur&&box.scrollHeight>box.clientHeight)box.scrollTop+=cur.getBoundingClientRect().top-box.getBoundingClientRect().top-box.clientHeight/2
 }
 function result(){
  let s=current(),bad=wrongIds(s),n=s.ids.length,correct=n-bad.length;
@@ -276,13 +297,13 @@ function dispatch(value){
  if(a==='resume'){active=x;normalize(current());save();go(current().finished?'result':'quiz');return}
  if(a==='random'){randomTest();return}
  if(a==='quick'){let list=rows.filter(r=>r.c===j);create(list,'practice',titles[j-1],Math.max(0,list.findIndex(r=>!state.done[r.id])));return}
- if(a==='shelfStart'){const ls=units(shelfRows()).flat();create(ls,page,shelfC?titles[shelfC-1]:'全部章节',Math.max(0,ls.findIndex(r=>r.id===x)));return}
+ if(a==='shelfStart'){const ls=units(shelfRows()).flat();create(ls,page,shelfC?titles[shelfC-1]:'全部章节',ls.findIndex(r=>r.id===x));return}
  if(a==='practice'||a==='test'){let rr=scoped(j);create(rr,a,titles[j-1]+(kind==='all'?'':' · '+kind+' 型')+(search.trim()?' · 搜索':''),0,search.trim()?'':j+'-'+kind);return}
  if(!s)return;
  if(a==='review'){s.pos=j;go('quiz');return}
  if(a==='only'){subset=!subset;result();return}
  if(a==='result'){go('result');return}
- if(a==='again'){let list=s.ids.map(id=>Q[id]);create(list,s.mode,s.name,0,s.score,isTest(s)&&s.name.includes('随机卷'));return}
+ if(a==='again'){let list=s.ids.map(id=>Q[id]);create(list,s.mode,s.name,-1,s.score,isTest(s)&&s.name.includes('随机卷'));return}
  if(a==='retry'){create(wrongIds(s).map(id=>Q[id]),'retry',s.name);return}
  if(a==='finish'){if(s.finished)return;if(answered(s)!==s.ids.length){const missing=s.ids.length-answered(s);ask('还有 '+missing+' 题未答','<p>留在当前题，或选择前往第一道未答题。</p>','前往未答题',()=>jump(s.ids.findIndex(id=>!s.answers[id])));return}if(isTest(s))ask('确认交卷？','<p>全部题目已作答。交卷后将统计成绩和错题，并展开逐题解析入口。</p>','确认交卷',finish);else finish();return}
  if(a==='card'){$('#sheet').scrollIntoView();return}
@@ -293,7 +314,7 @@ function dispatch(value){
  if(a==='jump'||a==='prev'||a==='next'){
  const [first,last]=span(s,s.pos);let dst=a==='jump'?j:a==='prev'?first-1:last+1;
  if(a==='prev'&&dst>=0)dst=span(s,dst)[0];jump(dst);
- if(a==='jump')document.getElementById('bsub-'+dst)?.scrollIntoView({block:'center'})
+ if(a==='jump')window.scrollTo(0,0)
  }
 }
 document.addEventListener('change',e=>{if(e.target.id==='termChapter'){openTerms(+e.target.value);return}if(e.target.id==='essayFilter'){essayFilter=e.target.value;essayList();return}if(e.target.id==='kind'){kind=e.target.value;if(page==='home')cards();else shelf()}if(e.target.id==='shelf'){shelfC=+e.target.value;shelf()}});
