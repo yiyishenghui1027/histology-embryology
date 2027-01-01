@@ -47,6 +47,13 @@ dialog .portal small{display:block;font-size:13px;line-height:1.65;margin-top:3p
 .crumb h2{text-wrap:balance}.inquiz .crumb h2 .examNote{display:table;margin:4px auto 0}.inquiz .crumb h2{font-size:14px}.inquiz .crumb h2 span.modeLabel{display:block;color:var(--sub);font-weight:500;font-size:13px}
 }
 @media(max-width:345px){.question>.line:first-child{gap:4px}.question>.line:first-child small{font-size:11px}.question>.line:first-child .sheetOpen{padding:6px}}
+ .randomScope{min-width:0;margin:0;padding:0;border:0}
+.randomScope legend{font-weight:600;padding:0}
+.randomScope label{justify-content:flex-start;gap:10px;min-height:43px;margin:6px 0;border:1px solid var(--line);padding:7px 11px;border-radius:11px;cursor:pointer}
+.randomScope input{width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--primary);flex:none}
+.randomScope label:has(:checked){background:var(--soft);border-color:var(--blue);color:var(--blue);font-weight:600}
+.randomScope p{margin-top:8px}
+@media(max-height:720px){dialog:has(.randomScope){padding:16px}dialog:has(.randomScope)>label{margin:8px 0}dialog:has(.randomScope) h2{margin-bottom:7px}dialog:has(.randomScope) .bottom{margin-top:11px}dialog:has(.randomScope) .small{line-height:1.5}}
 </style></head><body>
 <header><div class="wrap"><button class="brand" data-a="home"><span class="logo"><svg class="icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M29 16c0 7-6 13-13 13S3 24 3 17C3 9 9 3 16 3s13 6 13 13Z"/><circle cx="14" cy="17" r="5.6"/><circle cx="22" cy="10" r="1.6"/><path d="M20 23q3-1 4-5M8 11l2-2" stroke-linecap="round"/></svg></span>组织学与胚胎学</button><nav class="nav" id="nav"></nav><button id="theme" class="push" data-a="theme"></button></div></header><div id="warn"></div>
 
@@ -79,9 +86,10 @@ function shuffle(arr){let x=[...arr];for(let i=x.length-1;i>0;i--){let j=Math.fl
 const bgroup=r=>r.c+':'+r.group;
 const Bgroups=new Map;
 for(const r of rows)if(r.t==='B'){let a=Bgroups.get(bgroup(r));if(!a)Bgroups.set(bgroup(r),a=[]);a.push(r)}
-const exam24=r=>!r.resp;
+const excludedChapters=new Set([9,20,27,28,29]);
+const inExam=r=>!excludedChapters.has(r.c)&&!r.resp;
 function select24(){
- const all=units(scoped(24)).flat(),exam=all.filter(exam24);
+ const all=units(scoped(24)).flat(),exam=all.filter(inExam);
  const counts=list=>list.length+' 题 · A 型 '+list.filter(r=>r.t==='A').length+' 题，B 型 '+list.filter(r=>r.t==='B').length+' 题';
  const choice=(id,label,items)=>btn('range24:'+id,'<span><b>'+label+'</b><small>'+counts(items)+'</small></span>','portal fill '+(id==='exam'?'soft':''),items.length?'':'disabled');
  modal.innerHTML='<h2>第 24 章 · 自测范围</h2><p>呼吸系统的发生不考。按当前题型和搜索范围出题。</p><div class="stack padded">'+choice('exam','只做考试范围内的题目',exam)+choice('all','全部都练',all)+'</div><p class="small muted padded">考试范围排除原题 11、24、25、33、37、48。B 型题保留共用选项，按小题筛选。</p>'+btn('cancel','取消','bare fill');
@@ -89,19 +97,21 @@ function select24(){
 }
 function units(list,examOnly=false){
  const seen=new Set,blocks=[];
- for(const r of list){if(r.t!=='B'){blocks.push([r]);continue}const k=bgroup(r);if(!seen.has(k)){seen.add(k);blocks.push(examOnly?Bgroups.get(k).filter(exam24):Bgroups.get(k))}}
+ for(const r of list){if(r.t!=='B'){blocks.push([r]);continue}const k=bgroup(r);if(!seen.has(k)){seen.add(k);blocks.push(examOnly?Bgroups.get(k).filter(inExam):Bgroups.get(k))}}
  return blocks
 }
 // A shuffled subset-sum keeps an original B block intact even at the final slot.
-function samplePaper(list,n){
- const blocks=shuffle(units(list)),dp=Array(n+1);dp[0]=[];
+function samplePaper(list,n,examOnly=false){
+ // Count only eligible B subquestions when fitting groups to the requested size.
+ const eligible=examOnly?list.filter(inExam):list;
+ const blocks=shuffle(units(eligible,examOnly)),dp=Array(n+1);dp[0]=[];
  for(const g of blocks){for(let i=n;i>=g.length;i--)if(!dp[i]&&dp[i-g.length])dp[i]=[...dp[i-g.length],g];if(dp[n])break}
  for(let k=n;k>=1;k--)if(dp[k])return dp[k].flat();
  return blocks.slice().sort((a,b)=>a.length-b.length)[0]||[]
 }
 
 function groupRows(r){return Bgroups.get(bgroup(r))}
-function groupDone(s,r){return groupRows(r).every(x=>s.examOnly&&!exam24(x)||!!s.answers[x.id])}
+function groupDone(s,r){return groupRows(r).every(x=>s.examOnly&&!inExam(x)||!!s.answers[x.id])}
 function judged(s,r){return !!s.answers[r.id]&&(s.finished||!isTest(s)&&(r.t==='A'||groupDone(s,r)))}
 function span(s,i){
  const row=Q[s.ids[i]];if(row.t!=='B')return [i,i];
@@ -173,7 +183,7 @@ function home(){
  <footer><details><summary>题库来源、解析与计分</summary><p>《组织学与胚胎学应试指南》第 3 版共 29 章，A 型 700 题，B 型 641 题。另列书末 5 套模拟卷，每卷 13 道 A 型和 15 道 B 型题。B 型按共用选项分组，小题分别作答、分别计分。第 24 章选择考试范围时，混合题组仅保留考试范围内的小题。</p><p>刷题按原序出题，A 型选后判分，B 型整组答完再判分。章节自测先 A 后 B，题型内随机排序，A 型选项逐题打乱，B 型同组共用一套选项排列。每题 1 分，全部作答后交卷。“教材对照”题保留指南原答案，若另列兼收答案，两者均计分。题目与解析经扫描识别、整理和勘误。教材摘句与第 5 版对应纸质书页核对；相关背景与指南口径有差异时，以题后说明为准。</p><p>进度按做过的不同题目累计。自测交卷时才计入进度和错题，做对不扣减历史错次。记录仅存当前浏览器。</p></details></footer>`;
  cards()
 }
-function examNote(c){return c===24?'呼吸系统的发生不考':[9,20,27,28,29].includes(c)?'不考':''}
+function examNote(c){return c===24?'呼吸系统的发生不考':excludedChapters.has(c)?'不考':''}
 function cards(){
  let groups=['','组织学','胚胎学','指南模拟卷'],html='',kw=search.trim().toLowerCase();
  for(let g=1;g<=3;g++){
@@ -216,9 +226,20 @@ function create(list,modeName,name,pos=-1,score='',mixed=false,examOnly=false){
  if(prev&&!prev.finished)ask('开启新一轮？',`<p>将替换“${prev.name} · ${mode(prev)}”的续做记录（已答 ${answered(prev)} 题）。累计练习、错题和收藏保留。</p>`,'开始新一轮',launch);else launch()
 }
 function randomTest(){
- ask('基础自测 · A、B 型',`<label>范围<select id="range"><option value="0">全部 29 章</option><option value="1">组织学</option><option value="2">胚胎学</option></select></label><label>题型<select id="randomKind">${['all','A','B'].map(t=>`<option value="${t}" ${kind===t?'selected':''}>${t==='all'?'全部题型':t+' 型题'}</option>`).join('')}</select></label><label>题量<select id="amount"><option>10</option><option>20</option><option>30</option><option selected>60</option><option>100</option></select></label><p class="muted small">A 型按单题、B 型按整组抽取。组内题序不变，共用一套乱序选项；如无法恰好抽足，将采用最接近的可用题数。交卷后查看解析；不含附录模拟卷。</p>`,'开始自测',()=>{
- let g=+$('#range').value,t=$('#randomKind').value,n=+$('#amount').value,rr=samplePaper(rows.filter(r=>r.c<30&&(!g||groupOf(r.c)===g)&&(t==='all'||r.t===t)),n);
- create(rr,'test',['综合','组织学','胚胎学'][g]+'随机卷',0,'',true)})
+ const excluded=[...excludedChapters].join('、');
+ ask('基础自测 · A、B 型',`
+ <fieldset class="randomScope"><legend>自测范围</legend>
+ <label><input type="radio" name="randomScope" value="exam" checked>只做考试范围内的题目</label>
+ <label><input type="radio" name="randomScope" value="all">全部都练</label>
+ <p class="small muted">考试范围排除第 ${excluded} 章和第 24 章的呼吸系统发生部分。</p></fieldset>
+ <label>章节<select id="range"><option value="0">综合</option><option value="1">组织学</option><option value="2">胚胎学</option></select></label>
+ <label>题型<select id="randomKind">${['all','A','B'].map(t=>`<option value="${t}" ${kind===t?'selected':''}>${t==='all'?'全部题型':t+' 型题'}</option>`).join('')}</select></label>
+ <label>题量<select id="amount"><option>10</option><option>20</option><option>30</option><option selected>60</option><option>100</option></select></label>
+ <p class="muted small">A 型按单题抽取，B 型按范围筛选后整组抽取。题量取最接近的可用值。交卷后查看解析，不含附录模拟卷。</p>`,'开始自测',()=>{
+ const examOnly=modal.querySelector('input[name="randomScope"]:checked').value==='exam';
+ const g=+$('#range').value,t=$('#randomKind').value,n=+$('#amount').value;
+ const rr=samplePaper(rows.filter(r=>r.c<30&&(!g||groupOf(r.c)===g)&&(t==='all'||r.t===t)),n,examOnly);
+ create(rr,'test',['综合','组织学','胚胎学'][g]+'随机卷 · '+(examOnly?'考试范围':'全部都练'),0,'',true,examOnly)})
 }
 function record(id,c){state.done[id]=true;if(!grade(Q[id],c))state.miss[id]=(state.miss[id]||0)+1}
 function finish(){let s=current();if(s.finished||answered(s)!==s.ids.length)return;if(isTest(s)){s.ids.forEach(id=>record(id,s.answers[id]));let score=s.ids.length-wrongIds(s).length;if(s.score)state.best[s.score]=Math.max(parseInt(state.best[s.score])||0,score)+'/'+s.ids.length}
@@ -385,7 +406,7 @@ function dispatch(value){
  if(a==='shelfStart'){const ls=units(shelfRows()).flat();create(ls,page,shelfC?titles[shelfC-1]:'全部章节',ls.findIndex(r=>r.id===x));return}
  if(a==='test'&&j===24){select24();return}
  if(a==='range24'&&modal.open){
-  const limited=x==='exam',rr=units(scoped(24)).flat().filter(r=>!limited||exam24(r));
+  const limited=x==='exam',rr=units(scoped(24)).flat().filter(r=>!limited||inExam(r));
   modal.close();if(!rr.length)return;
   create(rr,'test',titles[23]+(limited?' · 考试范围':' · 全部都练')+(kind==='all'?'':' · '+kind+' 型')+(search.trim()?' · 搜索':''),0,search.trim()?'':'24-'+kind+(limited?'-exam':''),false,limited);return
  }
