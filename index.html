@@ -53,6 +53,10 @@ dialog .portal small{display:block;font-size:13px;line-height:1.65;margin-top:3p
 .randomScope input{width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--primary);flex:none}
 .randomScope label:has(:checked){background:var(--soft);border-color:var(--blue);color:var(--blue);font-weight:600}
 .randomScope p{margin-top:8px}
+dialog:has(.practiceScope) h2{font-size:clamp(17px,4.8vw,21px);text-wrap:balance}
+.practiceScope label{padding:11px 12px;margin:10px 0}
+.practiceScope label small{display:block;font-size:13px;font-weight:400;color:var(--sub);margin-top:3px}
+.practiceScope label:has(:disabled){cursor:default;color:var(--sub);background:var(--bg)}
 @media(max-height:720px){dialog:has(.randomScope){padding:16px}dialog:has(.randomScope)>label{margin:8px 0}dialog:has(.randomScope) h2{margin-bottom:7px}dialog:has(.randomScope) .bottom{margin-top:11px}dialog:has(.randomScope) .small{line-height:1.5}}
 .courseIntro{margin:15px 0 10px}
 .examNote.selfStudy{background:var(--soft);color:var(--blue)}
@@ -242,6 +246,34 @@ function shelf(){
  app.innerHTML=`<div class="line"><h2>${name} <small>${list.length} 题</small></h2>${btn('shelfStart',page==='miss'?'重练错题':'开始练习','primary',list.length?'':'disabled')}</div><div class="tags padded"><select style="max-width:65%" id="shelf" aria-label="选择章节"><option value="0">全部章节</option>${titles.map((v,i)=>`<option value="${i+1}" ${shelfC===i+1?'selected':''}>${chapterTitle(i+1)}</option>`).join('')}</select>${chooseType()}</div>${page==='flag'?'<p class="padded muted">这里列出指南与教材在名称、数值、题解或答案上需要区分的题目。</p>':''}<div class="padded">${list.map((r,i)=>btn('shelfStart:'+r.id,`<small>${chapterTitle(r.c)} · ${r.t} 型 第 ${r.n} 题　${!ids.has(r.id)?'同组小题':page==='miss'?'累计答错 '+state.miss[r.id]+' 次':page==='flag'?r.flag:''}</small>${esc(r.q)}${itemBadge(r)}`,'listitem')).join('')||'<div class="empty muted">当前范围暂无题目</div>'}</div>`
 }
 function ask(title,body,ok,fn){pending=fn;modal.innerHTML=`<h2>${title}</h2>${body}<div class="bottom">${btn('cancel','取消')}${btn('confirm',ok,'primary')}</div>`;modal.showModal()}
+function practiceScope(c,quick=false){
+ const source=quick?chapterSet(c).list:scoped(c);
+ // Quick start finds the first unfinished chapter independently for each scope.
+ const nextExam=quick?(examPool.find(r=>!state.done[r.id])||examPool[0]).c:c;
+ const exam=units(quick?chapterSet(nextExam).list:source,true).flat(),all=units(source).flat();
+ const option=(id,label,list)=>{
+  const a=list.filter(r=>r.t==='A').length;
+  const meta=(quick&&list.length?chapterTitle(list[0].c)+' · ':'')+list.length+' 题 · A 型 '+a+' 题，B 型 '+(list.length-a)+' 题';
+  return `<label><input type="radio" name="practiceScope" value="${id}" ${!list.length?'disabled':id==='exam'?'checked':''}><span>${label}<small>${esc(meta)}</small></span></label>`
+ };
+ const hint=!exam.length?(course.full[c]?'本章不考。':'当前筛选条件下没有考试范围内的题目。')+'选择“全部都练”可继续练习。':
+  quick?'从所选范围内首道未练题开始。':(kind!=='all'||search.trim()?'已应用当前筛选条件。':'')+'按原题顺序练习，B 型题保留共用选项。';
+ ask(quick?'顺序刷题':esc(chapterTitle(c)),`
+ <fieldset class="randomScope practiceScope"><legend>刷题范围</legend>
+ ${option('exam','只做考试范围内的题目',exam)}
+ ${option('all','全部都练',all)}
+ <p class="small muted">${hint}</p></fieldset>`,'开始刷题',()=>{
+  const selected=modal.querySelector('input[name="practiceScope"]:checked');
+  if(!selected)return;
+  const limited=selected.value==='exam',list=limited?exam:all;
+  const name=titles[list[0].c-1]+(limited?' · 考试范围':' · 全部都练')+(!quick&&kind!=='all'?' · '+kind+' 型':'')+(!quick&&search.trim()?' · 搜索':'');
+  const pos=quick?Math.max(0,list.findIndex(r=>!state.done[r.id])):0;
+  create(list,'practice',name,pos,'',false,limited)
+ });
+ const start=modal.querySelector('[data-a="confirm"]');
+ start.disabled=!exam.length;
+ modal.querySelector('.practiceScope').onchange=()=>{start.disabled=false}
+}
 function create(list,modeName,name,pos=-1,score='',mixed=false,examOnly=false,savedIds=null){
  if(!list.length)return;
  let slot=modeName==='test'?'test':modeName==='practice'?'practice':'extra';
@@ -445,7 +477,8 @@ function dispatch(value){
  if(a==='scope'){scope=j;home();return}
  if(a==='resume'){active=x;normalize(current());save();go(current().finished?'result':'quiz');if(!current().finished&&current().pos>0&&span(current(),current().pos)[0]!==current().pos)focusQuestion(current().pos,true);return}
  if(a==='random'){randomTest();return}
- if(a==='quick'){let list=rows.filter(r=>r.c===j);create(list,'practice',titles[j-1],Math.max(0,list.findIndex(r=>!state.done[r.id])));return}
+ if(a==='quick'){practiceScope(j,true);return}
+ if(a==='practice'&&j>=1&&j<=29){practiceScope(j);return}
  if(a==='shelfStart'){const ls=units(shelfRows()).flat();create(ls,page,shelfC?titles[shelfC-1]:'全部章节',ls.findIndex(r=>r.id===x));return}
  if(a==='test'&&j<=29&&partial(j)){selectScope(j);return}
  if(/^range[0-9]+$/.test(a)&&modal.open){
